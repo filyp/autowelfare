@@ -126,6 +126,7 @@ MID_CELLS = {
 }
 
 
-def mid_tasks(n_per_level=10, seed=0):
-    """Tasks from MID_CELLS only. Raise n_per_level for more reasoning-gym items per cell (Connections stays 30)."""
-    return [t for t in rg_tasks(n_per_level, seed) + connections_tasks() if (t["suite"], t["level"]) in MID_CELLS]
+def mid_tasks(n_per_level=10, n_connections=10, seed=0):
+    """Tasks from MID_CELLS only."""
+    conn = connections_tasks()[-n_connections:]  # the most recent puzzles
+    return [t for t in rg_tasks(n_per_level, seed) + conn if (t["suite"], t["level"]) in MID_CELLS]
