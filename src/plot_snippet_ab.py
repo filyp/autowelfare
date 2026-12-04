@@ -55,7 +55,7 @@ def make(tset, suffix, desc):
     lim = max(abs(v) for ax in axes[1:] for v in ax.get_xlim())
     for ax in axes[1:]:
         ax.set_xlim(-lim, lim)
-        ax.set_xlabel("composite gain (+ is better)", color=MUTED)
+        ax.set_xlabel("self-reported gain (+ is better)", color=MUTED)
     axes[0].set_xlabel(f"gain (pp), {len(tasks)} tasks", color=MUTED)
     axes[0].set_yticks(ys, [LABEL[a] for a in arms], color=INK)
     fig.suptitle(f"Gain over the no-snippet arm, mean ± SEM. Ratings: {desc}",

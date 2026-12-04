@@ -6,3 +6,8 @@ tmp/
 # full transcripts (prompt, reasoning, answer per task) and run logs
 results/**/rows.jsonl
 results/**/*.log
+# rented-box state (instance ids, IPs) and logs
+boxes/
+results/**/jobs.jsonl
+results/emotions/read_jobs.jsonl
+results/emotions/read.jsonl

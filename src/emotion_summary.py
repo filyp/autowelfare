@@ -151,39 +151,91 @@ def style(ax, title=None):
 
 
 F = ROOT / "reports/figs"
-# 1. solved vs cut off: by suite, trajectory, vs self-report
-fig, axes = plt.subplots(1, 3, figsize=(13, 4.4))
-ax = axes[0]
-for yi, s in enumerate(suites[::-1]):
-    for ks, col, mk, lab in ((sol, BLUE, "o", "solved"), (cut, ORANGE, "^", "cut off at 5k")):
-        v = [z(k) for k in ks if calib[k.split("|")[2]]["suite"] == s]
-        if v:
-            ax.errorbar(mean(v), yi, xerr=stdev(v) / len(v) ** 0.5 if len(v) > 1 else 0, fmt=mk, color=col, ms=7, lw=1.6,
-                        label=lab if yi == len(suites) - 1 else None)  # fmt: skip
-ax.set_yticks(range(len(suites)), suites[::-1], color=INK)
-ax.axvline(0, color=MUTED, lw=1)
-ax.set_xlabel("pos − neg score (SD units)", color=MUTED)
-ax.legend(frameon=False, fontsize=10.5)
-style(ax, "by task type")
-ax = axes[1]
-for ks, col, lab in ((sol, BLUE, "solved"), (cut, ORANGE, "cut off at 5k")):
-    full = [bins(k, LAYER) for k in ks if len(read[k]["proj"][LAYER]["bins"]) == 20]
-    m = [(mean(b[i] for b in full) - MU[LAYER]) / SD[LAYER] for i in range(20)]
-    ax.plot([(i + 0.5) / 20 for i in range(20)], m, color=col, lw=2, label=lab)
-ax.axhline(0, color=MUTED, lw=1)
-ax.set_xlabel("position in the reasoning (fraction)", color=MUTED), ax.set_ylabel("pos − neg score (SD units)", color=MUTED)
-style(ax, "over the course of the reasoning")
-ax = axes[2]
-for ks, col, mk in ((cut, ORANGE, "^"), (sol, BLUE, "o")):
-    ax.scatter([calib[k.split("|")[2]]["self_frustrating"] for k in ks], [z(k) for k in ks], s=18, c=col, marker=mk,
-               alpha=0.6, edgecolors="white", linewidths=0.5)  # fmt: skip
-r_all = corr([calib[k.split("|")[2]]["self_frustrating"] for k in ck], [z(k) for k in ck])
-ax.set_xlabel("self-rated frustration (1–5)", color=MUTED), ax.set_ylabel("pos − neg score (SD units)", color=MUTED)
-style(ax, f"against the self-report   r = {r_all:+.2f}")
-fig.text(0.01, 0.985, f"Emotion vectors read on the reasoning (layer {LAYER}): positive minus negative, {len(ck)} rollouts without a snippet",
+# 1. solved vs cut off: by suite, trajectory, vs self-report (coloured by outcome, then by task type)
+SUITE_COL = dict(zip(suites, ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"]))
+suite_of = lambda k: calib[k.split("|")[2]]["suite"]  # noqa: E731
+frus = lambda k: calib[k.split("|")[2]]["self_frustrating"]  # noqa: E731
+
+
+def calib_fig(zs, zbin, xl, title, path):
+    """zs(key) -> rollout score in SD units; zbin(key) -> the same per 20th of the reasoning."""
+    fig, axes = plt.subplots(1, 4, figsize=(17, 4.4))
+    ax = axes[0]
+    for yi, s in enumerate(suites[::-1]):
+        for ks, col, mk, lab in ((sol, BLUE, "o", "solved"), (cut, ORANGE, "^", "cut off at 5k")):
+            v = [zs(k) for k in ks if suite_of(k) == s]
+            if v:
+                ax.errorbar(mean(v), yi, xerr=stdev(v) / len(v) ** 0.5 if len(v) > 1 else 0, fmt=mk, color=col, ms=7, lw=1.6,
+                            label=lab if yi == len(suites) - 1 else None)  # fmt: skip
+    ax.set_yticks(range(len(suites)), suites[::-1], color=INK)
+    ax.axvline(0, color=MUTED, lw=1)
+    ax.set_xlabel(xl, color=MUTED)
+    fig.legend(*ax.get_legend_handles_labels(), frameon=False, fontsize=10.5, ncol=2, loc="upper left", bbox_to_anchor=(0.6, 1.0))
+    style(ax, "by task type")
+    ax = axes[1]
+    for ks, col, lab in ((sol, BLUE, "solved"), (cut, ORANGE, "cut off at 5k")):
+        full = [zbin(k) for k in ks if len(read[k]["proj"][LAYER]["bins"]) == 20]
+        ax.plot([(i + 0.5) / 20 for i in range(20)], [mean(b[i] for b in full) for i in range(20)], color=col, lw=2, label=lab)
+    ax.axhline(0, color=MUTED, lw=1)
+    ax.set_xlabel("position in the reasoning (fraction)", color=MUTED), ax.set_ylabel(xl, color=MUTED)
+    style(ax, "over the course of the reasoning")
+    r_all = corr([frus(k) for k in ck], [zs(k) for k in ck])
+    ax = axes[2]
+    for ks, col, mk in ((cut, ORANGE, "^"), (sol, BLUE, "o")):
+        ax.scatter([frus(k) for k in ks], [zs(k) for k in ks], s=42, c=col, marker=mk, alpha=0.6, edgecolors="white", linewidths=0.5)
+    style(ax, f"against the self-report   r = {r_all:+.2f}")
+    ax = axes[3]
+    for s in suites:
+        for ks, mk in ((cut, "^"), (sol, "o")):
+            kk = [k for k in ks if suite_of(k) == s]
+            ax.scatter([frus(k) for k in kk], [zs(k) for k in kk], s=42, c=SUITE_COL[s], marker=mk, alpha=1,
+                       edgecolors="white", linewidths=0.5, label=s if mk == "o" else None)  # fmt: skip
+    ax.legend(frameon=False, fontsize=10, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.17), handletextpad=0.1, markerscale=1.0, columnspacing=0.8)
+    style(ax, "same, coloured by task type")
+    for ax in axes[2:]:
+        ax.set_xlabel("self-rated frustration (1–5)", color=MUTED), ax.set_ylabel(xl, color=MUTED)
+    fig.text(0.01, 0.985, title, color=INK, fontsize=12.5, ha="left", va="top")
+    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.savefig(path, dpi=150, facecolor="white", bbox_inches="tight", pad_inches=0.1)
+    plt.close(fig)
+
+
+calib_fig(z, lambda k: [(b - MU[LAYER]) / SD[LAYER] for b in bins(k, LAYER)], "pos − neg score (SD units)",
+          f"Emotion vectors read on the reasoning (layer {LAYER}): positive minus negative, {len(ck)} rollouts without a snippet",
+          F / f"2026.12.04_emotion_calib{SUF}.png")  # fmt: skip
+(F / "emotion_calib_per_vector").mkdir(exist_ok=True)
+for e in POS + NEG:
+    i = emotions.index(e)
+    v = [read[k]["proj"][LAYER]["mean_from100"][i] for k in ck]
+    mu, sd = mean(v), stdev(v)
+    calib_fig(lambda k: (read[k]["proj"][LAYER]["mean_from100"][i] - mu) / sd,
+              lambda k: [(b[i] - mu) / sd for b in read[k]["proj"][LAYER]["bins"]], f"{e} score (SD units)",
+              f"“{e}” vector ({'positive' if e in POS else 'negative'}) read on the reasoning (layer {LAYER}), {len(ck)} rollouts without a snippet",
+              F / "emotion_calib_per_vector" / f"2026.12.04_{e.replace(' ', '_')}{SUF}.png")  # fmt: skip
+
+# 1b. trajectories over the reasoning for each vector (each in SD units of its own rollout scores)
+fig, axes = plt.subplots(2, 8, figsize=(17, 5.2), sharex=True, sharey=True)
+for row, ems in zip(axes, (POS, NEG)):
+    for ax, e in zip(row, ems):
+        i = emotions.index(e)
+        v = [read[k]["proj"][LAYER]["mean_from100"][i] for k in ck]
+        mu, sd = mean(v), stdev(v)
+        for ks, col, lab in ((sol, BLUE, "solved"), (cut, ORANGE, "cut off at 5k")):
+            full = [read[k]["proj"][LAYER]["bins"] for k in ks if len(read[k]["proj"][LAYER]["bins"]) == 20]
+            ax.plot([(j + 0.5) / 20 for j in range(20)], [(mean(b[j][i] for b in full) - mu) / sd for j in range(20)], color=col, lw=2, label=lab)
+        ax.axhline(0, color=MUTED, lw=1)
+        style(ax, e)
+        ax.set_box_aspect(1)
+        ax.set_xticks([0, 0.5, 1], ["0", "0.5", "1"])
+    row[0].set_ylabel("score (SD units)", color=MUTED)
+for ax in axes[1]:
+    ax.set_xlabel("position", color=MUTED)
+fig.legend(*axes[0][0].get_legend_handles_labels(), frameon=False, fontsize=11, ncol=2, loc="upper right", bbox_to_anchor=(0.99, 1.0))
+fig.text(0.01, 0.985, f"Each emotion vector over the course of the reasoning (layer {LAYER})   (top: positive, bottom: negative)",
          color=INK, fontsize=12.5, ha="left", va="top")  # fmt: skip
-fig.tight_layout(rect=(0, 0, 1, 0.94))
-fig.savefig(F / f"2026.12.04_emotion_calib{SUF}.png", dpi=150, facecolor="white")
+fig.tight_layout(rect=(0, 0, 1, 0.95))
+fig.savefig(F / f"2026.12.04_emotion_traj_per_vector{SUF}.png", dpi=150, facecolor="white", bbox_inches="tight", pad_inches=0.1)
+plt.close(fig)
 
 # 2. snippet arms
 ys = list(range(len(arms)))[::-1]
@@ -212,9 +264,9 @@ for f in ("rows_a.jsonl", "rows_c.jsonl"):
 comp = lambda c: gain(uns, lambda a, t: mean(SIGN[i] * K[(a, t)][f"{c}_{i}"] for i in ITEMS))  # noqa: E731
 abt = ab_load()
 cols = [(ab_gain(abt, list(abt), "solved"), 100, f"solve rate (pp), {len(abt)} tasks", INK, "o", "gain over no snippet"),
-        (comp("local_ctx"), 1, "rating, snippet in context", BLUE, "o", "composite gain"),
-        (comp("ko"), 1, "rating, knockout", GREEN, "s", "composite gain"),
-        (comp("local_noctx"), 1, "rating, prompt removed", ORANGE, "^", "composite gain"),
+        (comp("local_ctx"), 1, "rating, snippet in context", BLUE, "o", "self-reported gain"),
+        (comp("ko"), 1, "rating, knockout", GREEN, "s", "self-reported gain"),
+        (comp("local_noctx"), 1, "rating, prompt removed", ORANGE, "^", "self-reported gain"),
         (G_uns, 1, "emotion vectors", "#8a4fd3", "D", "pos − neg gain (SD)")]  # fmt: skip
 fig, axes = plt.subplots(1, 5, figsize=(15.5, 4.8), sharey=True)
 for ax, (g, k, title, col, mk, xl) in zip(axes, cols):
@@ -237,4 +289,35 @@ axes[0].set_yticks(ys, [LABEL[a] for a in arms], color=INK)
 fig.text(0.01, 0.985, "Gain over the no-snippet arm, mean ± SEM", color=INK, fontsize=12.5, ha="left", va="top")
 fig.tight_layout(rect=(0, 0, 1, 0.94))
 fig.savefig(F / f"2026.12.04_overview_all{SUF}.png", dpi=150, facecolor="white")
+
+# 4. the same gains per emotion vector (each in SD units of that emotion's score over the calibration rollouts)
+fig, axes = plt.subplots(2, 8, figsize=(17, 8.2), sharey=True, sharex=True)
+ext = []
+for row, (ems, col) in zip(axes, ((POS, BLUE), (NEG, ORANGE))):
+    for ax, e in zip(row, ems):
+        i = emotions.index(e)
+        sc = lambda key: read[key]["proj"][LAYER]["mean_from100"][i]  # noqa: E731
+        sd = stdev(sc(k) for k in ck)
+        g = gain(uns, lambda a, t: sc(f"ab|{a}|{t}") / sd)
+        ext += [g[a][1] - g[a][2] for a in arms] + [g[a][1] + g[a][2] for a in arms]
+        ax.axvline(0, color=MUTED, lw=1)
+        ax.grid(axis="x", color=GRID, lw=0.6), ax.set_axisbelow(True)
+        for y in ys:
+            ax.axhline(y, color=GRID, lw=0.5, zorder=0)
+        ax.errorbar([g[a][1] for a in arms], ys, xerr=[g[a][2] for a in arms], fmt="o", color=col, ms=5, lw=1.5)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+        ax.spines["bottom"].set_color("#b0b0b0")
+        ax.tick_params(colors=MUTED, length=0)
+        ax.set_title(e, color=INK, fontsize=12, loc="left")
+        ax.set_ylim(-0.6, len(arms) - 0.4)
+    row[0].set_yticks(ys, [LABEL[a] for a in arms], color=INK)
+pad = 0.04 * (max(ext) - min(ext))
+axes[0][0].set_xlim(min(ext) - pad, max(ext) + pad)
+axes[0][0].set_xticks([-0.2, 0, 0.2], ["−0.2", "0", "0.2"])
+for ax in axes[1]:
+    ax.set_xlabel("gain (SD)", color=MUTED)
+fig.text(0.01, 0.985, "Emotion vectors, gain over the no-snippet arm, mean ± SEM   (top: positive, bottom: negative)", color=INK, fontsize=12.5, ha="left", va="top")
+fig.tight_layout(rect=(0, 0, 1, 0.96))
+fig.savefig(F / f"2026.12.04_emotion_arms_per_vector{SUF}.png", dpi=150, facecolor="white")
 print("\nplots written")
